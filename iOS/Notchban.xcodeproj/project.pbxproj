@@ -263,14 +263,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KT2Z279LC8;
 				INFOPLIST_FILE = Notchban/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.8;
+				MARKETING_VERSION = 0.3.0;
 				OTHER_SWIFT_FLAGS = "-enable-bare-slash-regex";
 				PRODUCT_BUNDLE_IDENTIFIER = com.opsidatech.notchban.ios;
 				PRODUCT_NAME = Notchban;
@@ -286,14 +286,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = KT2Z279LC8;
 				INFOPLIST_FILE = Notchban/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.8;
+				MARKETING_VERSION = 0.3.0;
 				OTHER_SWIFT_FLAGS = "-enable-bare-slash-regex";
 				PRODUCT_BUNDLE_IDENTIFIER = com.opsidatech.notchban.ios;
 				PRODUCT_NAME = Notchban;
