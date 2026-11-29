@@ -31,10 +31,8 @@ final class BoardState: ObservableObject {
     @Published var critical = false
     /// The board's second screen: the working agents instead of the columns.
     @Published var agents = false { didSet { if agents { progress = false } } }
-    /// The third: the release's progress report, from a repository's `PROGRESS.json`.
+    /// The third: the board's own progress, with its release and road when the repository keeps a `PROGRESS.json`.
     @Published var progress = false { didSet { if progress { agents = false } } }
-    /// The report shown when several repositories keep one: its folder.
-    @Published var progressRepo: String?
     /// Show only the selected card and everything it waits for or unlocks.
     @Published var chain = false
     @Published var palette = false

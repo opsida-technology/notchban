@@ -10,20 +10,19 @@ struct ProgressScreen: View {
     @ObservedObject var state: BoardState
     let board: Board
 
+    /// This board's repository only: its `PROGRESS.json` report, or else its own board counted on its own.
     var body: some View {
-        let own = (board.path as NSString).deletingLastPathComponent
-        if let report = model.progress.first(where: { $0.repo == state.progressRepo }) ?? model.progress.first(where: { $0.repo == own })
-            ?? model.progress.first {
-            ScrollView { content(report).padding(.horizontal, 24).padding(.vertical, 18) }
-        } else {
-            VStack(spacing: 8) {
-                Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: 28)).foregroundStyle(.secondary)
-                Text("No progress report yet").font(.system(size: 15, weight: .bold))
-                Text("A repository shows one here once its root holds a PROGRESS.json beside its KANBAN.md. The progress skill sets it up.")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
+        let own = URL(fileURLWithPath: (board.path as NSString).deletingLastPathComponent).standardizedFileURL.path
+        let planned = model.progress.first { $0.repo == own }
+        Group {
+            if let report = planned ?? model.boardReport.flatMap({ $0.repo == own ? $0 : nil }) {
+                ScrollView { content(report).padding(.horizontal, 24).padding(.vertical, 18) }
+            } else {
+                ProgressView("Counting this board…").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // counted again whenever the board changes
+        .task(id: planned == nil ? board : nil) { if planned == nil { await model.reportBoard(own) } }
     }
 
     private func content(_ r: ProgressReport) -> some View {
@@ -64,10 +63,7 @@ struct ProgressScreen: View {
             .frame(width: 78, height: 78)
             .accessibilityElement().accessibilityLabel("\(s.done) of \(s.total) cards done, \(s.percent) percent")
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(r.release.isEmpty ? (r.repo as NSString).lastPathComponent : r.release).font(.system(size: 22, weight: .bold))
-                    if model.progress.count > 1 { picker(r) }
-                }
+                Text(r.release.isEmpty ? (r.repo as NSString).lastPathComponent : r.release).font(.system(size: 22, weight: .bold))
                 Text("\(s.done) of \(s.total) cards done · \((r.repo as NSString).abbreviatingWithTildeInPath) · \(r.updated)")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 if !r.views.isEmpty {
@@ -98,17 +94,6 @@ struct ProgressScreen: View {
         NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    private func picker(_ current: ProgressReport) -> some View {
-        Menu {
-            ForEach(model.progress) { r in
-                Button("\(r.release.isEmpty ? "" : r.release + " · ")\((r.repo as NSString).lastPathComponent)") { state.progressRepo = r.repo }
-            }
-        } label: {
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Another repository's report")
-    }
 }
 
 /// The release's cards by what they wait for, in the order they move.
