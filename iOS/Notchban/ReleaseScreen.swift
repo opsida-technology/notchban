@@ -156,9 +156,11 @@ private struct BurnUp: View {
         let points = Dictionary(grouping: days, by: \.date).compactMap { date, rows -> (Date, Int, Int)? in
             Self.day.date(from: date).map { ($0, rows.reduce(0) { $0 + $1.done }, rows.reduce(0) { $0 + $1.total }) }
         }.sorted { $0.0 < $1.0 }
-        if points.isEmpty {
-            Text("No history yet: the burn-up starts with the first trunk commit of a release card.")
-                .font(Theme.meta).foregroundStyle(Theme.fg3).frame(maxWidth: .infinity, maxHeight: .infinity)
+        if points.count < 2 {
+            // one day draws no line: say what there is, and where the rest comes from
+            Text(points.first.map { "Only today so far: \($0.1) of \($0.2) cards done. The line starts on the second day the trunk's history holds the board." }
+                 ?? "No history yet: the burn-up starts with the first trunk commit of a release card.")
+                .font(Theme.meta).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Chart {
                 ForEach(points, id: \.0) { date, done, total in
