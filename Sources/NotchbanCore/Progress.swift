@@ -290,18 +290,19 @@ public enum ProgressLoader {
     public static let viewLimit = 1_000_000
 
     public enum Failure: Error, CustomStringConvertible {
-        case noPlan(String), badPlan(String, String)
+        case badPlan(String, String)
         public var description: String {
             switch self {
-            case let .noPlan(path): "No \(ProgressLoader.file) in \(path)."
             case let .badPlan(path, why): "\(path) could not be read: \(why)"
             }
         }
     }
 
+    /// With no `PROGRESS.json` a repository's report is its own board: every card, its own history.
     public static func plan(in repo: URL) throws -> ProgressPlan {
         let url = repo.appendingPathComponent(file)
-        guard let data = try? Data(contentsOf: url) else { throw Failure.noPlan(repo.path) }
+        guard FileManager.default.fileExists(atPath: url.path) else { return ProgressPlan() }
+        guard let data = try? Data(contentsOf: url) else { throw Failure.badPlan(url.path, "unreadable") }
         do { return try JSONDecoder().decode(ProgressPlan.self, from: data) } catch { throw Failure.badPlan(url.path, "\(error)") }
     }
 

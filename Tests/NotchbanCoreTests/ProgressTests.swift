@@ -47,6 +47,23 @@ final class ProgressTests: XCTestCase {
 
     /// Any repository's PROGRESS.json is read unasked: no branch reaches git as an option, and a page is an .html file
     /// inside the repository, never something the Mac could launch.
+    func testARepositoryWithoutAPlanReportsItsOwnBoardEveryCard() throws {
+        let fm = FileManager.default
+        let repo = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: repo) }
+        let text = board([("Ready", [card("A-1", nil)]), ("Done", [card("A-2", "1.0"), card("A-3", nil)])])
+        try text.write(to: repo.appendingPathComponent("KANBAN.md"), atomically: true, encoding: .utf8)
+        var read: [URL] = []
+        let report = try ProgressLoader.report(repo: repo, today: "2026-11-29") { dir, _, _ in read.append(dir); return [] }
+        XCTAssertEqual(read, [repo.standardizedFileURL])
+        XCTAssertEqual(report.repo, repo.standardizedFileURL.path)
+        XCTAssertEqual(report.release, "")
+        XCTAssertEqual(Set(report.cards.map(\.card)), ["A-1", "A-2", "A-3"])
+        XCTAssertTrue(report.road.isEmpty)
+        XCTAssertTrue(report.warnings.isEmpty)
+    }
+
     func testAPlanCannotPassGitAnOptionOrPointAtAFileOutsideItsRepository() throws {
         let fm = FileManager.default
         let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

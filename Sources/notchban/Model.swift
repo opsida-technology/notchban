@@ -17,6 +17,8 @@ final class Model: ObservableObject {
     /// The progress report of each board's repository that keeps a `PROGRESS.json`, made again when a board changes
     /// and each minute (a commit moves the burn-up without touching the board on the disk).
     @Published var progress: [ProgressReport] = []
+    /// The open board's own report when its repository keeps no `PROGRESS.json`: made only while the progress screen shows it.
+    @Published var boardReport: ProgressReport?
     private let histories = ProgressHistory()
     private var reporting = false, reportAgain = false
     /// Moves once a minute (checked every 15 s), so lease countdowns and stale alarms move without a file change,
@@ -86,6 +88,17 @@ final class Model: ObservableObject {
     func refresh() {
         rescan()
         report()
+    }
+
+    /// The report of one board's own repository, every card on it, for the progress screen.
+    func reportBoard(_ dir: String) async {
+        let report = await Task.detached { [histories] in
+            let url = URL(fileURLWithPath: dir), today = ProgressLoader.today()
+            do { return try ProgressLoader.report(repo: url, today: today, history: histories.read) } catch {
+                return ProgressBuilder.broken(repo: url.standardizedFileURL.path, today: today, why: "\(error)")
+            }
+        }.value
+        if report != boardReport { boardReport = report }
     }
 
     /// One report run at a time; a change that comes in meanwhile runs it once more after.
