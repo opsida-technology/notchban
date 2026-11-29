@@ -98,6 +98,33 @@ The full format, written as a Claude Code skill, is in [docs/kanban-skill.md](do
 offers to install it the first time the board opens, and to update a copy older than the Agent Review column
 (yours is kept as `SKILL.md.notchban-backup`), so your agents keep the board current.
 
+## Release progress
+
+A repository can add a `PROGRESS.json` beside its `KANBAN.md`. It names a release (the `grup` values of its cards),
+the boards it spans, the road to it, what comes next, and the repository's own pages. notchban counts the rest from
+the boards and draws the burn-up from the trunk's history (each day's last first-parent commit). It shows the result
+on the progress screen (P, or the toolbar's chart button) and on the iPhone's Boards tab.
+
+```json
+{
+  "release": "1.4",
+  "groups": ["1.4"],
+  "boards": [{"product": "App", "branch": "main"}, {"product": "Server", "path": "../server", "branch": "main"}],
+  "road": [{"name": "Beta", "card": "KB-30"}, {"name": "Release", "status": "sirada"}],
+  "next": "Beta to testers on Friday.",
+  "views": [{"name": "Test matrix", "file": "out/matrix.html"}]
+}
+```
+
+Agent Review counts as waiting for a check. A Human Review card counts as needing a decision only with a `Needs:`
+line. Blocked counts on its own. A road step that names a card takes its status from that card. The same report
+comes from the command line, as JSON or as one page filled from a template that holds `/*DATA*/null`:
+
+```bash
+notchban --progress ~/development/myapp
+notchban --progress ~/development/myapp --html out/progress.html --template page.html
+```
+
 ## On your iPhone
 
 A companion app for iPhone (iOS 17 or later) shows the same boards when you are away from the desk and lets you

@@ -23,7 +23,9 @@ struct BoardScreen: View {
                 let graph = BoardGraph(board)
                 VStack(spacing: 0) {
                     Toolbar(state: state, board: board, graph: graph)
-                    if state.agents { AgentFlow(state: state).transition(.opacity) } else { content(board, graph) }
+                    if state.agents { AgentFlow(state: state).transition(.opacity) }
+                    else if state.progress { ProgressScreen(state: state, board: board).transition(.opacity) }
+                    else { content(board, graph) }
                 }
                 .padding(.top, inset)
                 .ignoresSafeArea(edges: .top)
@@ -48,6 +50,7 @@ struct BoardScreen: View {
         .animation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.36, dampingFraction: 0.84), value: state.detail)
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86), value: state.palette)
         .animation(.easeInOut(duration: 0.18), value: state.agents)
+        .animation(.easeInOut(duration: 0.18), value: state.progress)
         .onAppear { if model.board(state.path) == nil { state.path = board?.path } }
     }
 

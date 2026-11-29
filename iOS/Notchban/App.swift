@@ -55,6 +55,8 @@ extension View {
     func destinations() -> some View {
         navigationDestination(for: BoardRef.self) { BoardScreen(path: $0.path) }
             .navigationDestination(for: CardRef.self) { CardScreen(ref: $0) }
+            .navigationDestination(for: ReleaseRef.self) { ReleaseScreen(repo: $0.repo) }
+            .navigationDestination(for: PageRef.self) { PageScreen(ref: $0) }
     }
 
     /// A screen of the design: its own black island on top instead of a navigation bar, on the mode's background.

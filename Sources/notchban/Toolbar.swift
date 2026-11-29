@@ -25,6 +25,11 @@ struct Toolbar: View {
                 Toggle(isOn: $state.agents) { Label("\(model.providers.reduce(0) { $0 + $1.active })", systemImage: "point.3.filled.connected.trianglepath.dotted") }
                     .toggleStyle(PillToggle(tint: Theme.good)).fixedSize()
                     .help("Who works where: the working agents, their subagents and their cards (A)")
+                if !model.progress.isEmpty {
+                    Toggle(isOn: $state.progress) { Image(systemName: "chart.line.uptrend.xyaxis") }
+                        .toggleStyle(PillToggle(tint: Theme.good))
+                        .help("The release's progress: its cards, burn-up and road, from PROGRESS.json (P)")
+                }
                 Toggle(isOn: $state.critical) { Image(systemName: "flame") }
                     .toggleStyle(PillToggle(tint: Theme.critical))
                     .help("Critical path: the heaviest open dependency chain (C)")

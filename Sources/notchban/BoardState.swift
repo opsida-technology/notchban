@@ -30,7 +30,11 @@ final class BoardState: ObservableObject {
     @Published var grouping = Grouping.status
     @Published var critical = false
     /// The board's second screen: the working agents instead of the columns.
-    @Published var agents = false
+    @Published var agents = false { didSet { if agents { progress = false } } }
+    /// The third: the release's progress report, from a repository's `PROGRESS.json`.
+    @Published var progress = false { didSet { if progress { agents = false } } }
+    /// The report shown when several repositories keep one: its folder.
+    @Published var progressRepo: String?
     /// Show only the selected card and everything it waits for or unlocks.
     @Published var chain = false
     @Published var palette = false
@@ -144,6 +148,7 @@ final class BoardState: ObservableObject {
             grouping = all[(all.firstIndex(of: grouping)! + 1) % all.count]
         case ("c", _): critical.toggle()
         case ("a", _): agents.toggle()
+        case ("p", _): progress.toggle()
         case ("f", _): if selection != nil { chain.toggle() }
         case ("r", _): filter.actionable.toggle()
         case ("[", _), ("]", _):
@@ -157,6 +162,7 @@ final class BoardState: ObservableObject {
     /// Opens a card of any board in the board view, its detail beside it.
     func open(_ card: String, on board: String) {
         agents = false
+        progress = false
         show(board)
         selection = card
         detail = true
@@ -174,6 +180,7 @@ final class BoardState: ObservableObject {
     private func escape(_ textFocused: Bool) -> Bool {
         if palette { palette = false }
         else if agents && !textFocused { agents = false }
+        else if progress && !textFocused { progress = false }
         else if textFocused || !filter.text.isEmpty { filter.text = ""; focusSearch = false; NSApp.keyWindow?.makeFirstResponder(nil) }
         else if chain { chain = false }
         else if detail { detail = false }

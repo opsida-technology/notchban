@@ -104,9 +104,9 @@ final class Pairing: NSObject, ObservableObject {
                 self.listen()
             }
         }
-        // a board changed, or what the ears show did (not every read of the sessions, which changes their notes)
+        // a board changed, a progress report did, or what the ears show did (not every read of the sessions, which changes their notes)
         let ears = model.$providers.map { $0.map(Self.ear) }.removeDuplicates().map { _ in () }
-        watch = model.$boards.map { _ in () }.merge(with: ears).dropFirst(2)
+        watch = model.$boards.map { _ in () }.merge(with: ears, model.$progress.dropFirst().map { _ in () }).dropFirst(2)
             .debounce(for: .seconds(1), scheduler: RunLoop.main).sink { [weak self] in self?.broadcast() }
         #if DEBUG
         // for testing a debug build against the simulator, which has no camera: NOTCHBAN_PAIR=1 opens the window and
@@ -329,7 +329,7 @@ final class Pairing: NSObject, ObservableObject {
     private func snapshot(for key: AnyHashable) -> WireMessage {
         let columns = links[key]?.columns ?? []
         let boards = model.boards.map { $0.readable(by: columns) }
-        return .snapshot(boards: boards, at: Date(), ears: model.providers.map(Self.ear), remote: address)
+        return .snapshot(boards: boards, at: Date(), ears: model.providers.map(Self.ear), remote: address, progress: model.progress)
     }
 
     private static func ear(_ p: Provider) -> NotchbanCore.Ear {
