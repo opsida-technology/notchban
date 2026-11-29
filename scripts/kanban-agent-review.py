@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """Lists Human Review cards that name no human need and, with --apply, moves them to Agent Review.
 
-Walks the KANBAN.md at the root of every trunk checkout under ~/development (a folder whose `.git` is a directory;
+Walks the KANBAN.md at the root of every trunk checkout under --root (a folder whose `.git` is a directory;
 worktrees, whose `.git` is a file, are skipped). A Human Review card names a human need when it has a `Needs:` line,
-a `needs` metadata key, an "Özgün" mention anywhere, or `"source":"human"`; those are never touched. Dry run by
-default. --apply rewrites the files (adding `## Agent Review` before `## Human Review` when missing) and commits
-nothing: the board's next agent commits it.
+a `needs` metadata key, `"source":"human"`, or a mention of a name given with --owner; those are never touched.
+Dry run by default. --apply rewrites the files (adding `## Agent Review` before `## Human Review` when missing) and
+commits nothing: the board's next agent commits it.
 
-    scripts/kanban-agent-review.py [--root ~/development] [--apply]
+    scripts/kanban-agent-review.py [--root ~/development] [--owner NAME ...] [--apply]
 """
 import argparse
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
 SKIP = {"node_modules", ".build", "build", "DerivedData", ".venv", "venv", "dist", "target", ".next", "Pods", "worktrees"}
-OWNER = re.compile(r"[ÖO]zg[üu]n", re.IGNORECASE)
 
 
 def boards(root: Path, depth: int = 4):
@@ -28,10 +26,10 @@ def boards(root: Path, depth: int = 4):
             yield Path(here) / "KANBAN.md"
 
 
-def names_a_human(card: list[str]) -> bool:
+def names_a_human(card: list[str], owners: list[str]) -> bool:
     for line in card:
         l = line.strip()
-        if l.startswith("Needs:") or OWNER.search(l):
+        if l.startswith("Needs:") or any(o.casefold() in l.casefold() for o in owners):
             return True
         if l.startswith("<!-- squawk:") and l.endswith("-->"):
             try:
@@ -84,15 +82,18 @@ def move(lines: list[str], ids: set[str]) -> list[str]:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--root", type=Path, default=Path.home() / "development")
+    p.add_argument("--owner", action="append", default=[], help="a person's name: never touch a card that mentions it")
     p.add_argument("--apply", action="store_true", help="move the listed cards (default: list only)")
     args = p.parse_args()
+    if args.apply and not args.owner:
+        p.error("--apply needs --owner, so a card that names a person is never moved")
     total = 0
     for path in boards(args.root.expanduser()):
         lines = path.read_text(encoding="utf-8").split("\n")
         if not lines or lines[0].strip() != "# Kanban" or "## Human Review" not in lines:
             continue
         sections = split(lines)
-        found = [c for c in sections.get("Human Review", []) if not names_a_human(c)]
+        found = [c for c in sections.get("Human Review", []) if not names_a_human(c, args.owner)]
         if not found:
             continue
         print(f"{path}")
