@@ -14,6 +14,11 @@ final class Model: ObservableObject {
     /// … and the board is revealed: grown out of the notch. Shrinks back before the panel does.
     @Published var reveal = false
     @Published var providers: [Provider] = []
+    /// The progress report of each board's repository that keeps a `PROGRESS.json`, made again when a board changes
+    /// and each minute (a commit moves the burn-up without touching the board on the disk).
+    @Published var progress: [ProgressReport] = []
+    private let histories = ProgressHistory()
+    private var reporting = false, reportAgain = false
     /// Moves once a minute (checked every 15 s), so lease countdowns and stale alarms move without a file change,
     /// and the open board is not redrawn more often than its minutes change.
     @Published var now = Date()
@@ -80,6 +85,29 @@ final class Model: ObservableObject {
     /// Read the boards again: a full rescan each minute finds new boards.
     func refresh() {
         rescan()
+        report()
+    }
+
+    /// One report run at a time; a change that comes in meanwhile runs it once more after.
+    func report() {
+        guard !reporting else { return reportAgain = true }
+        reporting = true
+        let dirs = Set(boards.map { ($0.path as NSString).deletingLastPathComponent }).sorted()
+        Task.detached { [histories] in
+            let today = ProgressLoader.today()
+            let reports = dirs.compactMap { dir -> ProgressReport? in
+                let url = URL(fileURLWithPath: dir)
+                guard FileManager.default.fileExists(atPath: url.appendingPathComponent(ProgressLoader.file).path) else { return nil }
+                do { return try ProgressLoader.report(repo: url, today: today, history: histories.read) } catch {
+                    return ProgressBuilder.broken(repo: url.standardizedFileURL.path, today: today, why: "\(error)")
+                }
+            }
+            await MainActor.run {
+                if reports != self.progress { self.progress = reports }
+                self.reporting = false
+                if self.reportAgain { self.reportAgain = false; self.report() }
+            }
+        }
     }
 
     /// Claude's limits from its usage endpoint, every few minutes; the status-line file wins when it has figures.
@@ -172,6 +200,7 @@ final class Model: ObservableObject {
         let named = found.map { b in var b = b; b.title = titles[b.path]; return b }
         guard named != boards else { return }
         boards = named
+        report()
         let review = Set(named.flatMap { b in b.cards.filter { $0.column == .review }.map { b.path + "|" + $0.id } })
         if notifyReview, let before = inReview {
             for b in named { for c in b.cards where c.column == .review && !before.contains(b.path + "|" + c.id) { Notifier.post(b, c) } }
@@ -293,6 +322,26 @@ final class Model: ObservableObject {
         case .alertThirdButtonReturn: perform(.due(board: board.path, card: card.id, day: nil))
         default: break
         }
+    }
+}
+
+/// Each board folder's past days, read again only when its trunk tip moves: a burn-up is dozens of `git show`s.
+final class ProgressHistory: @unchecked Sendable {
+    private var cache: [String: (head: String, days: [(day: String, text: ProgressBuilder.Text)])] = [:]
+    private let lock = NSLock()
+
+    func read(_ dir: URL, _ branch: String?, _ archive: String?) -> [(day: String, text: ProgressBuilder.Text)] {
+        guard let head = ProgressLoader.head(of: dir, branch: branch) else { return [] }
+        let key = [dir.path, branch ?? "", archive ?? ""].joined(separator: "|")
+        lock.lock()
+        let hit = cache[key]
+        lock.unlock()
+        if let hit, hit.head == head { return hit.days }
+        let days = ProgressLoader.history(of: dir, branch: branch, archive: archive)
+        lock.lock()
+        cache[key] = (head, days)
+        lock.unlock()
+        return days
     }
 }
 

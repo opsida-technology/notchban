@@ -26,6 +26,9 @@ struct BoardsView: View {
                 CalmIsland(systemImage: "antenna.radiowaves.left.and.right", title: "Waiting for your Mac",
                            line: "The boards arrive when your Mac is nearby.")
             }
+            ForEach(link.snapshot?.progress ?? []) { report in
+                NavigationLink(value: ReleaseRef(repo: report.repo)) { ReleaseTile(report: report) }.buttonStyle(.plain)
+            }
             ForEach(boards) { board in
                 BoardTile(board: board)
                     .scaleEffect(pressed == board.path ? 0.97 : 1)

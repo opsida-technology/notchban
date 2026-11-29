@@ -161,6 +161,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func toggleBoard() { model.reveal && !panel.isKeyWindow ? takeKeys() : set(expanded: !model.reveal) }
 }
 
+if CommandLine.arguments.dropFirst().first == "--progress" {
+    exit(ProgressCommand.run(Array(CommandLine.arguments.dropFirst(2))))
+}
+
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = Delegate()

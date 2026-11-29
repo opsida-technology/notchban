@@ -29,6 +29,8 @@ public struct Card: Identifiable, Equatable, Codable, Sendable {
     public var checklist: [ChecklistItem] = []
     /// Our extensions of the Squawk metadata line.
     public var track: String? = nil
+    /// `grup`: when the work happens (a backlog group, or a release such as "2.13"); a number reads as its text.
+    public var group: String? = nil
     public var phase: Int? = nil
     public var size: String? = nil
     public var risk: String? = nil
@@ -158,6 +160,7 @@ public enum BoardParser {
         card.after = meta["after"] as? [String] ?? []
         card.before = meta["before"] as? [String] ?? []
         card.track = meta["track"] as? String ?? (meta["track"] as? Int).map(String.init)
+        card.group = (meta["grup"] ?? meta["group"]).map { "\($0)" }
         card.phase = int("phase")
         card.tier = int("tier")
         card.size = meta["size"] as? String

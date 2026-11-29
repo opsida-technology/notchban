@@ -12,6 +12,8 @@ struct Snapshot: Codable {
     var at: Date
     /// What the Mac's notch ears showed; nil from a Mac that sends none.
     var ears: [Ear]?
+    /// Each repository's progress report; nil from a Mac that sends none.
+    var progress: [ProgressReport]?
 }
 
 /// The Mac this phone is paired with, kept in the Keychain.
@@ -413,7 +415,7 @@ final class Link: NSObject, ObservableObject {
             guard let message = try? channel.open(data) else { return hangUp() }
             self.channel = channel
             switch message {
-            case let .snapshot(boards, at, ears, remote):
+            case let .snapshot(boards, at, ears, remote, progress):
                 if let pairing {  // the Mac proved the scanned token in this session: keep the pairing, under this session's key
                     let record = PairedMac(device: pairing.device, token: channel.paired, mac: pairing.offer.mac, name: name, remote: remote)
                     if let failure = MacKeychain.save(record) {
@@ -428,7 +430,7 @@ final class Link: NSObject, ObservableObject {
                     keep(record)
                 }
                 state = .connected
-                let fresh = Snapshot(boards: boards, at: at, ears: ears)
+                let fresh = Snapshot(boards: boards, at: at, ears: ears, progress: progress)
                 snapshot = fresh
                 if let data = try? JSONEncoder().encode(fresh) {
                     try? FileManager.default.createDirectory(at: Self.cache.deletingLastPathComponent(), withIntermediateDirectories: true)

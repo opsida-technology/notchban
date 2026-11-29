@@ -32,7 +32,7 @@ final class WireTests: XCTestCase {
         for message in messages {
             XCTAssertEqual(try WireMessage.decode(message.encoded()), message)
         }
-        guard case let .snapshot(boards, _, ears, _) = try WireMessage.decode(messages[0].encoded()) else { return XCTFail() }
+        guard case let .snapshot(boards, _, ears, _, _) = try WireMessage.decode(messages[0].encoded()) else { return XCTFail() }
         XCTAssertNil(ears)
         XCTAssertEqual(boards[0].displayName, "Shop")
         XCTAssertTrue(boards[0].cards[0].isHumanEntered)
@@ -42,7 +42,7 @@ final class WireTests: XCTestCase {
         // what a Mac from before the ears sends
         let json = #"{"snapshot":{"boards":[],"at":0}}"#
         let data = try (Data(json.utf8) as NSData).compressed(using: .lzfse) as Data
-        guard case let .snapshot(boards, _, ears, _) = try WireMessage.decode(data) else { return XCTFail() }
+        guard case let .snapshot(boards, _, ears, _, _) = try WireMessage.decode(data) else { return XCTFail() }
         XCTAssertEqual(boards, [])
         XCTAssertNil(ears)
     }
@@ -158,11 +158,22 @@ final class WireTests: XCTestCase {
 
     func testASnapshotCarriesTheMacsTailscaleAddressAndOldOnesStillOpen() throws {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
-        guard case let .snapshot(_, _, _, remote) = try WireMessage.decode(WireMessage.snapshot(boards: [], at: now, remote: "100.1.2.3").encoded())
+        guard case let .snapshot(_, _, _, remote, _) = try WireMessage.decode(WireMessage.snapshot(boards: [], at: now, remote: "100.1.2.3").encoded())
         else { return XCTFail() }
         XCTAssertEqual(remote, "100.1.2.3")
-        guard case let .snapshot(_, _, _, none) = try WireMessage.decode(WireMessage.snapshot(boards: [], at: now).encoded()) else { return XCTFail() }
+        guard case let .snapshot(_, _, _, none, _) = try WireMessage.decode(WireMessage.snapshot(boards: [], at: now).encoded()) else { return XCTFail() }
         XCTAssertNil(none)
+    }
+
+    /// The progress reports ride in the snapshot; a phone built before them still opens it and drops them.
+    func testASnapshotCarriesProgressAndAnOlderPhoneStillOpensIt() throws {
+        enum Older: Codable { case snapshot(boards: [Board], at: Date, ears: [Ear]? = nil, remote: String? = nil) }
+        let report = ProgressBuilder.broken(repo: "/r", today: "2026-11-29", why: "x")
+        let message = WireMessage.snapshot(boards: [], at: Date(timeIntervalSince1970: 1_790_000_000), progress: [report])
+        guard case let .snapshot(_, _, _, _, progress) = try WireMessage.decode(message.encoded()) else { return XCTFail() }
+        XCTAssertEqual(progress, [report])
+        guard case let .snapshot(boards, _, _, _) = try JSONDecoder().decode(Older.self, from: JSONEncoder().encode(message)) else { return XCTFail() }
+        XCTAssertEqual(boards, [])
     }
 
     /// A column this build does not know reads as In Progress instead of failing the whole snapshot.
