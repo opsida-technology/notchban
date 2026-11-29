@@ -72,6 +72,7 @@ struct Toolbar: View {
         let ready = board.cards.filter(graph.isActionable).count
         return HStack(spacing: 6) {
             Stat(value: board.count(.progress), label: "active", tint: Theme.column(.progress))
+            Stat(value: board.count(.agentReview), label: "agent check", tint: Theme.column(.agentReview))
             Stat(value: board.count(.review), label: "review", tint: Theme.column(.review))
             Stat(value: ready, label: "takeable", tint: Theme.column(.ready))
             Stat(value: board.count(.blocked), label: "blocked", tint: Theme.alarm)

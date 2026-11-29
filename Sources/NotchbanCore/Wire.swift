@@ -56,15 +56,33 @@ public struct Invitation: Codable, Equatable, Sendable {
     public var name: String
     public var time: Int?
     public var proof: Data?
+    /// The columns the phone's build can read; nil from a build older than Agent Review.
+    public var columns: [String]?
 
-    public init(device: String, name: String, time: Int? = nil, proof: Data? = nil) {
-        self.device = device; self.name = name; self.time = time; self.proof = proof
+    public init(device: String, name: String, time: Int? = nil, proof: Data? = nil, columns: [String]? = nil) {
+        self.device = device; self.name = name; self.time = time; self.proof = proof; self.columns = columns
     }
 
     /// A paired phone's invitation, signed now.
     public static func paired(device: String, name: String, token: Data, at date: Date = Date()) -> Invitation {
         let time = Int(date.timeIntervalSince1970)
-        return Invitation(device: device, name: name, time: time, proof: Wire.proof(token: token, device: device, time: time))
+        return Invitation(device: device, name: name, time: time, proof: Wire.proof(token: token, device: device, time: time),
+                          columns: Column.allCases.map(\.rawValue))
+    }
+
+    /// What the phone can read: an older build knows every column but Agent Review, and fails a whole snapshot on any
+    /// other.
+    public var readable: Set<String> {
+        Set(columns ?? Column.allCases.filter { $0 != .agentReview }.map(\.rawValue))
+    }
+}
+
+extension Board {
+    /// The board for a phone that reads only `columns`: a card in any other column shows as In Progress.
+    public func readable(by columns: Set<String>) -> Board {
+        var board = self
+        for i in board.cards.indices where !columns.contains(board.cards[i].column.rawValue) { board.cards[i].column = .progress }
+        return board
     }
 }
 

@@ -25,6 +25,8 @@ enum Theme {
     static let teal = rgb(light: (0.03, 0.5, 0.48), dark: (0.04, 0.78, 0.75))
     static let alarm = rgb(light: (0.75, 0.16, 0.15), dark: (1.0, 0.33, 0.32))
     static let lavender = rgb(light: (0.35, 0.24, 0.85), dark: (0.64, 0.55, 1.0))
+    /// Agent Review: done, an agent still checks it; not the owner's lavender.
+    static let amber = rgb(light: (0.55, 0.4, 0.0), dark: (1.0, 0.78, 0.28))
     static let slate = rgb(light: (0.35, 0.4, 0.48), dark: (0.56, 0.6, 0.68))
 
     private static func rgb(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
@@ -36,6 +38,7 @@ enum Theme {
         case .backlog: slate
         case .ready: indigo
         case .progress: upstream
+        case .agentReview: amber
         case .review: lavender
         case .verified: teal
         case .blocked: alarm
@@ -48,6 +51,7 @@ enum Theme {
         case .backlog: "tray"
         case .ready: "circle.dashed"
         case .progress: "circle.lefthalf.filled"
+        case .agentReview: "checklist"
         case .review: "eye"
         case .verified: "checkmark.seal"
         case .blocked: "exclamationmark.octagon"

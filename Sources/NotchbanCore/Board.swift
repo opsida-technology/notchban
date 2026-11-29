@@ -1,9 +1,15 @@
 import Foundation
 
-/// The seven columns of a `KANBAN.md` (Squawk format, `<!-- squawk-kanban:v1 -->`).
+/// The columns of a `KANBAN.md` (Squawk format, `<!-- squawk-kanban:v1 -->`). Agent Review is code that is done but
+/// still waits for an agent's own check; only Human Review waits for the owner.
 public enum Column: String, CaseIterable, Codable, Sendable {
-    case backlog = "Backlog", ready = "Ready", progress = "In Progress", review = "Human Review"
-    case verified = "Verified", blocked = "Blocked", done = "Done"
+    case backlog = "Backlog", ready = "Ready", progress = "In Progress", agentReview = "Agent Review"
+    case review = "Human Review", verified = "Verified", blocked = "Blocked", done = "Done"
+
+    /// A column this build does not know (a newer Mac's) reads as In Progress, so one card never sinks a whole snapshot.
+    public init(from decoder: Decoder) throws {
+        self = Column(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .progress
+    }
 }
 
 public struct ChecklistItem: Equatable, Codable, Sendable {
@@ -14,7 +20,7 @@ public struct ChecklistItem: Equatable, Codable, Sendable {
 public struct Card: Identifiable, Equatable, Codable, Sendable {
     public let id: String
     public let title: String
-    public let column: Column
+    public var column: Column
     public var owner: String? = nil
     public var task: String? = nil
     public var leaseExpires: Date? = nil
@@ -70,7 +76,7 @@ public struct Board: Identifiable, Equatable, Codable, Sendable {
     public var id: String { path }
     public let path: String
     public let name: String
-    public let cards: [Card]
+    public var cards: [Card]
     /// The name the owner gave the board; `name` stays the repository's folder.
     public var title: String? = nil
 

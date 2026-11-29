@@ -20,7 +20,7 @@ elsewhere or the pointer leaving closes it. Figures more than half an hour old a
 
 ## The board
 
-- Seven columns of cards: id, title, owner avatar, size and risk chips, checklist ring, track
+- Eight columns of cards (Agent Review holds done work an agent still checks; only Human Review waits for you): id, title, owner avatar, size and risk chips, checklist ring, track
   colour, lease countdown, a pulsing red alarm on a stale lease, the blocker line, "waits for N"
   and "unlocks N". Empty columns collapse on their own; click a header to collapse any.
 - Lanes by Status, Track or Phase.
@@ -80,6 +80,8 @@ is its status:
 - [ ] Acceptance item two
 
 ## In Progress
+
+## Agent Review
 
 ## Human Review
 

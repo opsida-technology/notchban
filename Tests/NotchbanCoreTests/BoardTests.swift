@@ -107,6 +107,9 @@ final class WorktreeTests: XCTestCase {
             .appendingPathComponent("../../../docs/kanban-skill.md").standardized, encoding: .utf8)
         let blocks = skill.components(separatedBy: "```markdown\n").dropFirst().map { $0.components(separatedBy: "\n```")[0] }
         XCTAssertGreaterThanOrEqual(blocks.count, 2)
+        // the template lists every column, in the app's order
+        XCTAssertEqual(blocks[0].components(separatedBy: "\n").filter { $0.hasPrefix("## ") }.map { String($0.dropFirst(3)) },
+                       Column.allCases.map(\.rawValue))
         let text = blocks[0].replacingOccurrences(of: "## Ready\n", with: "## Ready\n\n" + blocks[1] + "\n")
         let board = try XCTUnwrap(BoardParser.parse(text, path: "/x/KANBAN.md"))
         XCTAssertEqual(board.cards.map(\.id), ["KB-12"])
