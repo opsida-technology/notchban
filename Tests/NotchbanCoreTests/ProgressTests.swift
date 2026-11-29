@@ -45,6 +45,29 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(report.cards.count, 4)
     }
 
+    /// Any repository's PROGRESS.json is read unasked: no branch reaches git as an option, and a page is an .html file
+    /// inside the repository, never something the Mac could launch.
+    func testAPlanCannotPassGitAnOptionOrPointAtAFileOutsideItsRepository() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let repo = base.appendingPathComponent("repo")
+        try fm.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: base) }
+        try "<p>outside</p>".write(to: base.appendingPathComponent("outside.html"), atomically: true, encoding: .utf8)
+        try "<p>page</p>".write(to: repo.appendingPathComponent("page.html"), atomically: true, encoding: .utf8)
+        try "echo hi".write(to: repo.appendingPathComponent("run.command"), atomically: true, encoding: .utf8)
+        try "# Kanban\n## Done\n".write(to: repo.appendingPathComponent("KANBAN.md"), atomically: true, encoding: .utf8)
+        let plan = #"{"boards":[{"product":"P","branch":"--output=/tmp/x"}],"views":[{"name":"ok","file":"page.html"},"#
+            + #"{"name":"up","file":"../outside.html"},{"name":"run","file":"run.command"}]}"#
+        try plan.write(to: repo.appendingPathComponent("PROGRESS.json"), atomically: true, encoding: .utf8)
+        var branches: [String?] = []
+        let report = try ProgressLoader.report(repo: repo, today: "2026-11-29") { _, branch, _ in branches.append(branch); return [] }
+        XCTAssertEqual(branches, [nil])
+        XCTAssertEqual(report.views.map(\.name), ["ok"])
+        XCTAssertEqual(report.views.first?.html, "<p>page</p>")
+        XCTAssertEqual(report.warnings.count, 3)
+    }
+
     func testRoadStepStatusComesFromItsCardAndAMismatchWarns() {
         var plan = ProgressPlan(release: "2.13", groups: ["2.13"])
         plan.road = [.init(name: "Code", card: "A-1", status: "simdi"), .init(name: "Ship", card: nil, status: "sirada"),

@@ -312,27 +312,41 @@ public enum ProgressLoader {
         let sources = plan.boards ?? [.init(product: repo.lastPathComponent)]
         var current: [(product: String, text: ProgressBuilder.Text)] = []
         var past: [String: [(day: String, text: ProgressBuilder.Text)]] = [:]
-        for source in sources {
+        var refused: [String] = []
+        for var source in sources {
+            // any repository's PROGRESS.json is read on its own: a branch never reaches git as an option
+            if let branch = source.branch, branch.hasPrefix("-") || branch.contains(where: \.isWhitespace) {
+                refused.append("\(source.product): branch \"\(branch)\" is not a branch name; the checked-out branch is read instead.")
+                source.branch = nil
+            }
             let dir = repo.appendingPathComponent(source.path ?? ".").standardizedFileURL
             let board = (try? String(contentsOf: dir.appendingPathComponent("KANBAN.md"), encoding: .utf8)) ?? ""
             let archive = source.archive.flatMap { try? String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
             current.append((source.product, .init(board: board, archive: archive)))
             past[source.product] = history(dir, source.branch, source.archive)
         }
-        let views = (plan.views ?? []).map { view -> ProgressReport.View in
-            let url = repo.appendingPathComponent(view.file)
+        // a page is an .html file inside this repository (symlinks resolved), nothing the Mac could launch
+        let root = repo.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+        let views = (plan.views ?? []).compactMap { view -> ProgressReport.View? in
+            let url = repo.appendingPathComponent(view.file).standardizedFileURL.resolvingSymlinksInPath()
+            guard url.path.hasPrefix(root), ["html", "htm"].contains(url.pathExtension.lowercased()) else {
+                refused.append("View \"\(view.name)\" is not an .html file inside this repository; it is left out.")
+                return nil
+            }
             let size = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int) ?? .max
             let html = size <= viewLimit ? try? String(contentsOf: url, encoding: .utf8) : nil
-            return .init(name: view.name, file: url.standardizedFileURL.path, html: html)
+            return .init(name: view.name, file: url.path, html: html)
         }
-        return ProgressBuilder.report(plan: plan, repo: repo.standardizedFileURL.path, current: current, history: past,
-                                      views: views, today: today)
+        var report = ProgressBuilder.report(plan: plan, repo: repo.standardizedFileURL.path, current: current, history: past,
+                                            views: views, today: today)
+        report.warnings = refused + report.warnings
+        return report
     }
 
     /// The board (and archive) at the end of each day the trunk changed them: that day's last first-parent commit.
     public static func history(of dir: URL, branch: String?, archive: String?) -> [(day: String, text: ProgressBuilder.Text)] {
         let files = ["KANBAN.md"] + (archive.map { [$0] } ?? [])
-        guard let log = git(["log", "--first-parent", "--format=%H %cs"] + (branch.map { [$0] } ?? []) + ["--"] + files, in: dir)
+        guard let log = git(["log", "--first-parent", "--format=%H %cs", "--end-of-options"] + (branch.map { [$0] } ?? []) + ["--"] + files, in: dir)
         else { return [] }
         var seen = Set<String>()
         var out: [(day: String, text: ProgressBuilder.Text)] = []
@@ -349,7 +363,7 @@ public enum ProgressLoader {
 
     /// The folder's trunk tip, to know when its history must be read again.
     public static func head(of dir: URL, branch: String?) -> String? {
-        git(["rev-parse", branch ?? "HEAD"], in: dir)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        git(["rev-parse", "--verify", "--end-of-options", branch ?? "HEAD"], in: dir)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func git(_ args: [String], in dir: URL) -> String? {

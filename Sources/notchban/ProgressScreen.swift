@@ -73,7 +73,7 @@ struct ProgressScreen: View {
                 if !r.views.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(r.views, id: \.file) { view in
-                            Button { NSWorkspace.shared.open(URL(fileURLWithPath: view.file)) } label: {
+                            Button { Self.openInBrowser(view.file) } label: {
                                 Label(view.name, systemImage: "doc.richtext").font(.system(size: 11.5, weight: .semibold))
                             }
                             .buttonStyle(.plain).padding(.horizontal, 10).frame(height: 24)
@@ -87,6 +87,15 @@ struct ProgressScreen: View {
             Spacer(minLength: 12)
             Tiles(summary: s)
         }
+    }
+
+    /// A repository's page opens in the default browser, never in whatever app claims the file: only an .html file
+    /// gets this far (`ProgressLoader` drops the rest), and a browser is all it is opened with.
+    static func openInBrowser(_ file: String) {
+        let url = URL(fileURLWithPath: file)
+        guard ["html", "htm"].contains(url.pathExtension.lowercased()),
+              let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) else { return }
+        NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private func picker(_ current: ProgressReport) -> some View {
