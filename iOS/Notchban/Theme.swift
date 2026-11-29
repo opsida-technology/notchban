@@ -44,6 +44,8 @@ enum Theme {
     static let indigo = Tone(fill: dynamic(0x6675FF, 0x5A69F5), text: dynamic(0x9AA4FF, 0x3F4FD6))
     static let ember = Tone(fill: dynamic(0xFF8045, 0xF2702F), text: dynamic(0xFF9563, 0xB0450C))
     static let teal = Tone(fill: dynamic(0x0AC7BF, 0x0AB3AC), text: dynamic(0x0AC7BF, 0x0A7F7A))
+    /// Agent Review: done, an agent still checks it; not the owner's violet.
+    static let amber = Tone(fill: dynamic(0xFFC747, 0xE8A400), text: dynamic(0xFFD36B, 0x8A6300))
     static let backlog = Tone(fill: dynamic(0x8F99AD, 0x8A94A8), text: dynamic(0xA9B4C6, 0x45526A))
 
     /// The Mac app's column colours.
@@ -52,6 +54,7 @@ enum Theme {
         case .backlog: backlog
         case .ready: indigo
         case .progress: sky
+        case .agentReview: amber
         case .review: review
         case .verified: teal
         case .blocked: late

@@ -114,7 +114,7 @@ struct Counts: View {
     var body: some View {
         let stale = board.stale().count
         let parts: [(Int, String, Bool)] = [
-            (board.count(.progress), "active", false), (stale, "stale", true),
+            (board.count(.progress), "active", false), (stale, "stale", true), (board.count(.agentReview), "agent check", false),
             (board.count(.blocked), "blocked", false), (board.count(.done), "done", false),
         ].filter { $0.0 > 0 }
         HStack(spacing: 10) {

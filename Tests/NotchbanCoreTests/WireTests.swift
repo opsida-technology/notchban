@@ -164,4 +164,22 @@ final class WireTests: XCTestCase {
         guard case let .snapshot(_, _, _, none) = try WireMessage.decode(WireMessage.snapshot(boards: [], at: now).encoded()) else { return XCTFail() }
         XCTAssertNil(none)
     }
+
+    /// A column this build does not know reads as In Progress instead of failing the whole snapshot.
+    func testUnknownColumnDegrades() throws {
+        let json = #"{"id":"AB-1","title":"t","column":"Somewhere New","after":[],"before":[],"checklist":[],"proof":[],"notes":""}"#
+        XCTAssertEqual(try JSONDecoder().decode(Card.self, from: Data(json.utf8)).column, .progress)
+    }
+
+    /// A phone from before Agent Review sends no columns and gets those cards as In Progress; a newer one gets them as they are.
+    func testOlderPhoneSeesAgentReviewAsInProgress() throws {
+        let board = Board(path: "/r/KANBAN.md", name: "r", cards: [
+            Card(id: "AB-1", title: "try on the trial install", column: .agentReview),
+            Card(id: "AB-2", title: "sign", column: .review),
+        ])
+        let old = try JSONDecoder().decode(Invitation.self, from: Data(#"{"device":"d","name":"n"}"#.utf8))
+        XCTAssertEqual(board.readable(by: old.readable).cards.map(\.column), [.progress, .review])
+        let new = Invitation.paired(device: "d", name: "n", token: Data(repeating: 1, count: 32))
+        XCTAssertEqual(board.readable(by: new.readable).cards.map(\.column), [.agentReview, .review])
+    }
 }

@@ -52,6 +52,8 @@ final class Pairing: NSObject, ObservableObject {
         var session: MCSession? { if case let .near(session, _) = pipe { session } else { nil } }
         let device: String
         let name: String
+        /// The columns the phone's build can read (`Invitation.readable`).
+        let columns: Set<String>
         /// Came in with the QR code's token: the phone is kept once it proves the token in this session.
         let pairing: Data?
         /// The challenge a paired phone must answer in this session before anything else, and the Mac's one-time key for it.
@@ -191,7 +193,7 @@ final class Pairing: NSObject, ObservableObject {
         let session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
         session.delegate = self
         links[peer] = Link(pipe: .near(session, peer), device: invitation.device, name: String(invitation.name.prefix(60)),
-                           pairing: pairing.isEmpty ? nil : pairing)
+                           columns: invitation.readable, pairing: pairing.isEmpty ? nil : pairing)
         answer(true, session)
     }
 
@@ -285,7 +287,7 @@ final class Pairing: NSObject, ObservableObject {
         link.ephemeral = nil
         links[key] = link
         connected.insert(link.device)
-        send(snapshot, to: key)
+        send(snapshot(for: key), to: key)
     }
 
     private func drop(_ key: AnyHashable) {
@@ -320,12 +322,14 @@ final class Pairing: NSObject, ObservableObject {
     }
 
     private func broadcast() {
-        let message = snapshot
-        for key in links.filter(\.value.ready).keys { send(message, to: key) }
+        for key in links.filter(\.value.ready).keys { send(snapshot(for: key), to: key) }
     }
 
-    private var snapshot: WireMessage {
-        .snapshot(boards: model.boards, at: Date(), ears: model.providers.map(Self.ear), remote: address)
+    /// The boards as this phone's build can read them (an older build sees Agent Review cards as In Progress).
+    private func snapshot(for key: AnyHashable) -> WireMessage {
+        let columns = links[key]?.columns ?? []
+        let boards = model.boards.map { $0.readable(by: columns) }
+        return .snapshot(boards: boards, at: Date(), ears: model.providers.map(Self.ear), remote: address)
     }
 
     private static func ear(_ p: Provider) -> NotchbanCore.Ear {
@@ -432,7 +436,7 @@ final class Pairing: NSObject, ObservableObject {
         guard let invitation = try? JSONDecoder().decode(Invitation.self, from: data),
               let pairing = admit(invitation) else { return connection.cancel() }
         links[id] = Link(pipe: .far(connection), device: invitation.device, name: String(invitation.name.prefix(60)),
-                         pairing: pairing.isEmpty ? nil : pairing)
+                         columns: invitation.readable, pairing: pairing.isEmpty ? nil : pairing)
         frames[id]?.limit = 1 << 20  // a proved phone: its commands, never more than a note's length
         challenge(id)
     }
