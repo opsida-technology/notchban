@@ -123,7 +123,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             offered = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [model] in
                 if UserDefaults.standard.url(forKey: "root") == nil { model.chooseRoot() }  // where the projects live is the person's to say
-                Skill.offerIfMissing(); Skill.offerUsageFeed()
+                Skill.offerInstallOrUpdate(); Skill.offerUsageFeed()
             }
         }
         NSApp.activate(ignoringOtherApps: true)
