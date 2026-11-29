@@ -1,7 +1,8 @@
 import AppKit
 
 /// The `kanban` skill the app's boards follow (claim a card before work, move it to Done yourself, `after`/`before` mirrored).
-/// On launch the app checks that Claude Code has it, and offers to install it when it is missing.
+/// On launch the app checks that Claude Code has it: it offers to install it when it is missing, and to update a copy that
+/// predates the Agent Review column (the old copy is kept next to it).
 /// Keep this copy equal to `docs/kanban-skill.md`.
 enum Skill {
     static let settings = Usage.home.appendingPathComponent(".claude/settings.json")
@@ -9,27 +10,35 @@ enum Skill {
     private static let feedDeclined = "claudeFeedDeclined"
 
     static let file = Usage.home.appendingPathComponent(".claude/skills/kanban/SKILL.md")
+    static let backup = file.appendingPathExtension("notchban-backup")
     private static let declined = "kanbanSkillDeclined"
+    private static let updateDeclined = "kanbanSkillUpdateDeclined"
 
     @MainActor
-    static func offerIfMissing() {
-        guard !FileManager.default.fileExists(atPath: file.path), !UserDefaults.standard.bool(forKey: declined) else { return }
+    static func offerInstallOrUpdate() {
+        let installed = try? Data(contentsOf: file)
+        if let installed, String(decoding: installed, as: UTF8.self).contains("Agent Review") { return }
+        let key = installed == nil ? declined : updateDeclined
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Install the kanban skill for Claude Code?"
-        alert.informativeText = "notchban shows each repository's KANBAN.md. The skill teaches Claude Code the board's rules (claim a card before starting, move it to Done when merged) so the board stays current.\n\nIt will be written to \(file.path)."
-        alert.addButton(withTitle: "Install")
-        alert.addButton(withTitle: "Not now")
-        if alert.runModal() == .alertFirstButtonReturn {
-            do {
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try text.write(to: file, atomically: true, encoding: .utf8)
-            } catch {
-                let failed = NSAlert(error: error)
-                failed.runModal()
-            }
+        if installed == nil {
+            alert.messageText = "Install the kanban skill for Claude Code?"
+            alert.informativeText = "notchban shows each repository's KANBAN.md. The skill teaches Claude Code the board's rules (claim a card before starting, move it to Done when merged) so the board stays current.\n\nIt will be written to \(file.path)."
+            alert.addButton(withTitle: "Install")
         } else {
-            UserDefaults.standard.set(true, forKey: declined)
+            alert.messageText = "Update the kanban skill for Claude Code?"
+            alert.informativeText = "Your kanban skill predates the Agent Review column, so Claude Code won't use it and the board's Agent Review column stays empty.\n\nThe update replaces \(file.path). Your copy is kept as \(backup.lastPathComponent) next to it; if you had edited it, copy your changes back from there."
+            alert.addButton(withTitle: "Update")
+        }
+        alert.addButton(withTitle: "Not now")
+        guard alert.runModal() == .alertFirstButtonReturn else { return UserDefaults.standard.set(true, forKey: key) }
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try installed?.write(to: backup, options: .atomic)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        } catch {
+            NSAlert(error: error).runModal()
         }
     }
 

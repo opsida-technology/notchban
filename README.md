@@ -95,7 +95,8 @@ is its status:
 The metadata line is optional JSON: `owner`, `task`, `lease`, `after`/`before` (predecessor and successor ids),
 `track`, `phase`, `size`, `risk`, `tier` and `gate`. `Proof:` and `Blocker:` lines are shown on their own.
 The full format, written as a Claude Code skill, is in [docs/kanban-skill.md](docs/kanban-skill.md); the app
-offers to install it the first time the board opens, so your agents keep the board current.
+offers to install it the first time the board opens, and to update a copy older than the Agent Review column
+(yours is kept as `SKILL.md.notchban-backup`), so your agents keep the board current.
 
 ## On your iPhone
 
