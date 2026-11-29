@@ -179,6 +179,7 @@ swift test
 swift run notchban          # or: swift run notchban myapp, to open that board
 scripts/package.sh          # Notchban.app in ./build; set NOTARY_PROFILE to sign and notarize
 cd iOS && xcodegen generate # then open Notchban.xcodeproj and run on your iPhone
+scripts/testflight.sh       # the maintainers' TestFlight upload (their certificate and profile)
 ```
 
 ## License
