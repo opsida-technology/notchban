@@ -5,6 +5,7 @@ import SwiftUI
 struct BoardScreen: View {
     let path: String
     @EnvironmentObject var link: Link
+    @EnvironmentObject var nav: Nav
     @State private var column: Column?
     @State private var renaming = false
     @Environment(\.verticalSizeClass) private var vertical
@@ -67,6 +68,11 @@ struct BoardScreen: View {
             HStack {
                 BackButton(title: "Boards")
                 Spacer()
+                if link.snapshot?.progress?.contains(where: { $0.repo == board.repo }) == true {
+                    IconButton(systemImage: "chart.line.uptrend.xyaxis", label: "\(board.displayName)'s progress") {
+                        nav.boards.append(ReleaseRef(repo: board.repo))
+                    }
+                }
                 IconButton(systemImage: "pencil", label: "Rename \(board.displayName)") { renaming = true }
                     .disabled(!link.isConnected)
             }

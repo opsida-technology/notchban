@@ -3,39 +3,13 @@ import NotchbanCore
 import SwiftUI
 import WebKit
 
-/// Where a progress tile leads: the report of the repository at `repo`.
+/// A board's progress: the report of its repository at `repo`.
 struct ReleaseRef: Hashable { let repo: String }
 /// One of that repository's own pages.
 struct PageRef: Hashable { let repo: String, file: String }
 
 extension ProgressReport {
     var title: String { release.isEmpty ? (repo as NSString).lastPathComponent : release }
-}
-
-/// A release's progress on the Boards tab: how much is done, as a bar.
-struct ReleaseTile: View {
-    let report: ProgressReport
-
-    var body: some View {
-        let s = report.summary
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(report.title).font(Theme.font(20, .bold)).kerning(-0.3).foregroundStyle(Theme.fg).lineLimit(1)
-                Text((report.repo as NSString).lastPathComponent).font(Theme.id).foregroundStyle(Theme.fg3).lineLimit(1)
-                Spacer(minLength: 8)
-                Text("\(s.percent)%").font(Theme.font(20, .heavy).monospacedDigit()).foregroundStyle(Theme.ok.text)
-            }
-            Bar(done: s.done, total: s.total, height: 10)
-            Text("\(s.done) of \(s.total) cards done\(s.deciding > 0 ? " · \(s.deciding) need a decision" : "")\(s.blocked > 0 ? " · \(s.blocked) blocked" : "")")
-                .font(Theme.meta).foregroundStyle(Theme.fg2)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Theme.surface))
-        .cardShadow(radius: 34)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the release's progress.")
-    }
 }
 
 private struct Bar: View {
@@ -52,7 +26,8 @@ private struct Bar: View {
     }
 }
 
-/// A release's progress, as the Mac computed it from the repository's `PROGRESS.json` and its boards' trunk history.
+/// A board's own progress, as the Mac counted it from its cards and its trunk history; a `PROGRESS.json` adds the
+/// release, its road and its notes.
 /// Agent Review is the agents' own check; only a Human Review card that says what it needs waits for a decision.
 struct ReleaseScreen: View {
     let repo: String
@@ -63,7 +38,7 @@ struct ReleaseScreen: View {
             let s = r.summary
             DesignScroll(spacing: 14) {
                 Island(spacing: 10) {
-                    HStack { BackButton(title: "Boards"); Spacer() }
+                    HStack { BackButton(title: "Board"); Spacer() }
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(r.title).font(Theme.islandTitle).kerning(-0.8).lineLimit(2).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
@@ -142,7 +117,7 @@ private struct Tiles: View {
     }
 }
 
-/// Done cards against the release's cards, summed over its products, one point a day.
+/// Done cards against all counted cards, summed over its products, one point a day.
 private struct BurnUp: View {
     let days: [ProgressReport.Day]
     private static let day: DateFormatter = {
@@ -159,7 +134,7 @@ private struct BurnUp: View {
         if points.count < 2 {
             // one day draws no line: say what there is, and where the rest comes from
             Text(points.first.map { "Only today so far: \($0.1) of \($0.2) cards done. The line starts on the second day the trunk's history holds the board." }
-                 ?? "No history yet: the burn-up starts with the first trunk commit of a release card.")
+                 ?? "No history yet: the burn-up starts with the first trunk commit of a counted card.")
                 .font(Theme.meta).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Chart {

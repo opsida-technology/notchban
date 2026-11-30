@@ -79,6 +79,9 @@ public struct Board: Identifiable, Equatable, Codable, Sendable {
     public let path: String
     public let name: String
     public var cards: [Card]
+    /// The repository folder holding the board, as its progress report names it.
+    public var repo: String { URL(fileURLWithPath: (path as NSString).deletingLastPathComponent).standardizedFileURL.path }
+
     /// The name the owner gave the board; `name` stays the repository's folder.
     public var title: String? = nil
 

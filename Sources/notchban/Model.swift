@@ -14,11 +14,9 @@ final class Model: ObservableObject {
     /// … and the board is revealed: grown out of the notch. Shrinks back before the panel does.
     @Published var reveal = false
     @Published var providers: [Provider] = []
-    /// The progress report of each board's repository that keeps a `PROGRESS.json`, made again when a board changes
+    /// Each board's own progress report (with its release and road when its repository keeps a `PROGRESS.json`), made again when a board changes
     /// and each minute (a commit moves the burn-up without touching the board on the disk).
     @Published var progress: [ProgressReport] = []
-    /// The open board's own report when its repository keeps no `PROGRESS.json`: made only while the progress screen shows it.
-    @Published var boardReport: ProgressReport?
     private let histories = ProgressHistory()
     private var reporting = false, reportAgain = false
     /// Moves once a minute (checked every 15 s), so lease countdowns and stale alarms move without a file change,
@@ -90,27 +88,16 @@ final class Model: ObservableObject {
         report()
     }
 
-    /// The report of one board's own repository, every card on it, for the progress screen.
-    func reportBoard(_ dir: String) async {
-        let report = await Task.detached { [histories] in
-            let url = URL(fileURLWithPath: dir), today = ProgressLoader.today()
-            do { return try ProgressLoader.report(repo: url, today: today, history: histories.read) } catch {
-                return ProgressBuilder.broken(repo: url.standardizedFileURL.path, today: today, why: "\(error)")
-            }
-        }.value
-        if report != boardReport { boardReport = report }
-    }
-
     /// One report run at a time; a change that comes in meanwhile runs it once more after.
     func report() {
         guard !reporting else { return reportAgain = true }
         reporting = true
-        let dirs = Set(boards.map { ($0.path as NSString).deletingLastPathComponent }).sorted()
+        let dirs = Set(boards.map(\.repo)).sorted()
         Task.detached { [histories] in
             let today = ProgressLoader.today()
-            let reports = dirs.compactMap { dir -> ProgressReport? in
+            // every board's own repository; a PROGRESS.json adds its release and road
+            let reports = dirs.map { dir -> ProgressReport in
                 let url = URL(fileURLWithPath: dir)
-                guard FileManager.default.fileExists(atPath: url.appendingPathComponent(ProgressLoader.file).path) else { return nil }
                 do { return try ProgressLoader.report(repo: url, today: today, history: histories.read) } catch {
                     return ProgressBuilder.broken(repo: url.standardizedFileURL.path, today: today, why: "\(error)")
                 }

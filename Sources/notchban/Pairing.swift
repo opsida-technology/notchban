@@ -329,7 +329,7 @@ final class Pairing: NSObject, ObservableObject {
     private func snapshot(for key: AnyHashable) -> WireMessage {
         let columns = links[key]?.columns ?? []
         let boards = model.boards.map { $0.readable(by: columns) }
-        return .snapshot(boards: boards, at: Date(), ears: model.providers.map(Self.ear), remote: address, progress: model.progress)
+        return .snapshot(boards: boards, at: Date(), ears: model.providers.map(Self.ear), remote: address, reports: model.progress)
     }
 
     private static func ear(_ p: Provider) -> NotchbanCore.Ear {
