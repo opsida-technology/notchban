@@ -113,6 +113,14 @@ final class ProgressTests: XCTestCase {
         XCTAssertTrue(report.warnings.contains { $0.hasPrefix("A-3") })
     }
 
+    func testHumanReviewCardsWithoutNeedsShareOneWarning() {
+        let text = board([("Human Review", ["A-1", "A-2", "A-3", "A-4", "A-5"].map { card($0) })])
+        let report = ProgressBuilder.report(plan: .init(groups: ["2.13"]), repo: "/r", current: [("S", .init(board: text))],
+                                            history: [:], today: "2026-11-04")
+        XCTAssertEqual(report.warnings, ["5 cards are in Human Review without a Needs: line (A-1, A-2, A-3 and 2 more); "
+                                         + "they are counted as checks, not decisions."])
+    }
+
     func testTheReportKeepsTheDashboardsFieldNames() throws {
         var plan = ProgressPlan(release: "2.13", groups: ["2.13"])
         plan.next = "Trial install"; plan.pending = "The release asks first."
