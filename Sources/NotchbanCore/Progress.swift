@@ -191,16 +191,22 @@ public enum ProgressBuilder {
         var rows: [ProgressReport.Row] = []
         var warnings: [String] = []
         var byID: [String: Card] = [:]
+        var unasked: [String] = []
         for (product, text) in current {
             for card in cards(text, groups: groups) {
                 let needs = card.column == .review ? card.needs : nil
                 rows.append(.init(product: product, card: card.id, title: card.title, column: card.column.rawValue,
                                   owner: card.owner ?? "", needs: needs))
                 byID[card.id] = card
-                if card.column == .review && needs == nil {
-                    warnings.append("\(card.id) is in Human Review without a Needs: line; it is counted as a check, not a decision.")
-                }
+                if card.column == .review && needs == nil { unasked.append(card.id) }
             }
+        }
+        // one line for all of them: a board that never writes Needs: would otherwise bury the report in warnings
+        if unasked.count == 1 {
+            warnings.append("\(unasked[0]) is in Human Review without a Needs: line; it is counted as a check, not a decision.")
+        } else if unasked.count > 1 {
+            let named = unasked.prefix(3).joined(separator: ", ") + (unasked.count > 3 ? " and \(unasked.count - 3) more" : "")
+            warnings.append("\(unasked.count) cards are in Human Review without a Needs: line (\(named)); they are counted as checks, not decisions.")
         }
 
         // burn-up: a product's state on a day is its last change on or before that day; today is the board as it is

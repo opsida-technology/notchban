@@ -8,8 +8,10 @@ import Foundation
 public enum WireMessage: Codable, Equatable, Sendable {
     /// Mac → phone: every board the Mac shows, as of `at`, and what the notch's ears show. On connect and after every
     /// change. `remote` is the Mac's Tailscale address while it takes phones that way, so the phone can reach it away
-    /// from home. `progress` is each repository's progress report (an older phone ignores it).
-    case snapshot(boards: [Board], at: Date, ears: [Ear]? = nil, remote: String? = nil, progress: [ProgressReport]? = nil)
+    /// from home. `reports` is each board's own progress report, opened from the board. `progress` was the planned
+    /// releases a 0.3 phone shows as tiles above the boards; the Mac no longer fills it.
+    case snapshot(boards: [Board], at: Date, ears: [Ear]? = nil, remote: String? = nil, progress: [ProgressReport]? = nil,
+                  reports: [ProgressReport]? = nil)
     /// Mac → phone: how command `id` went; `added` is the id of a card it added, `error` a sentence for the owner.
     case result(id: UUID, added: String?, error: String?)
     /// Phone → Mac.

@@ -3,53 +3,57 @@ import Charts
 import NotchbanCore
 import SwiftUI
 
-/// The board's third screen: a release's progress, from a repository's `PROGRESS.json` and its boards' trunk history.
+/// The board's third screen: its own progress, from its cards and its trunk history; a `PROGRESS.json` adds the release.
 /// Agent Review is the agents' own check; only a Human Review card that says what it needs waits for a decision.
 struct ProgressScreen: View {
     @EnvironmentObject var model: Model
     @ObservedObject var state: BoardState
     let board: Board
 
-    /// This board's repository only: its `PROGRESS.json` report, or else its own board counted on its own.
+    /// This board's repository only, never another's.
     var body: some View {
-        let own = URL(fileURLWithPath: (board.path as NSString).deletingLastPathComponent).standardizedFileURL.path
-        let planned = model.progress.first { $0.repo == own }
-        Group {
-            if let report = planned ?? model.boardReport.flatMap({ $0.repo == own ? $0 : nil }) {
-                ScrollView { content(report).padding(.horizontal, 24).padding(.vertical, 18) }
-            } else {
-                ProgressView("Counting this board…").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+        if let report = model.progress.first(where: { $0.repo == board.repo }) {
+            ScrollView { content(report).padding(.horizontal, 24).padding(.vertical, 18) }
+        } else {
+            // the first count after launch reads each repository's history once
+            ProgressView("Counting this board…").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // counted again whenever the board changes
-        .task(id: planned == nil ? board : nil) { if planned == nil { await model.reportBoard(own) } }
     }
 
     private func content(_ r: ProgressReport) -> some View {
         let s = r.summary
+        // with no road or notes the card lists take the column beside the burn-up, so nothing stands empty
+        let planned = !r.road.isEmpty || r.notes.contains { Notes.titles[$0.topic] != nil }
         return VStack(alignment: .leading, spacing: 22) {
             header(r, s)
             if !r.warnings.isEmpty { Warnings(lines: r.warnings) }
             HStack(alignment: .top, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Heading("Burn-up", detail: "cards done and the release's cards, day by day")
+                    Heading("Burn-up", detail: r.release.isEmpty ? "cards done and the board's cards, day by day"
+                                                                  : "cards done and the release's cards, day by day")
                     BurnUp(days: r.days).frame(height: 220)
-                    Products(rows: r.cards)
+                    if Set(r.cards.map(\.product)).count > 1 { Products(rows: r.cards) }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 18) {
-                    if !r.road.isEmpty { Road(steps: r.road) }
-                    Notes(notes: r.notes)
+                    if planned {
+                        if !r.road.isEmpty { Road(steps: r.road) }
+                        Notes(notes: r.notes)
+                    } else {
+                        lists(r)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            HStack(alignment: .top, spacing: 28) {
-                CardList(title: "Needs a decision", detail: "Human Review, with what it needs",
-                         rows: r.cards.filter { $0.needs != nil }, tint: Theme.column(.review), line: { $0.needs ?? "" })
-                CardList(title: "Blocked", detail: "waits for other work or a blocker to clear",
-                         rows: r.cards.filter { $0.column == Column.blocked.rawValue }, tint: Theme.alarm, line: { _ in "" })
-            }
+            if planned { HStack(alignment: .top, spacing: 28) { lists(r) } }
         }
+    }
+
+    @ViewBuilder private func lists(_ r: ProgressReport) -> some View {
+        CardList(title: "Needs a decision", detail: "Human Review, with what it needs",
+                 rows: r.cards.filter { $0.needs != nil }, tint: Theme.column(.review), line: { $0.needs ?? "" })
+        CardList(title: "Blocked", detail: "waits for other work or a blocker to clear",
+                 rows: r.cards.filter { $0.column == Column.blocked.rawValue }, tint: Theme.alarm, line: { _ in "" })
     }
 
     private func header(_ r: ProgressReport, _ s: ProgressReport.Summary) -> some View {
@@ -169,7 +173,7 @@ private struct BurnUp: View {
 
     /// One day draws no line: say what there is, and where the rest comes from.
     static func tooShort(_ today: (done: Int, total: Int)?) -> String {
-        guard let today else { return "No history yet: the burn-up starts with the first trunk commit of a release card." }
+        guard let today else { return "No history yet: the burn-up starts with the first trunk commit of a counted card." }
         return "Only today so far: \(today.done) of \(today.total) cards done. The line starts on the second day the trunk's "
             + "history holds the board; a KANBAN.md git does not track stays at today."
     }
@@ -241,8 +245,9 @@ private struct Road: View {
 /// The sentences only a person can write: what comes next and the standing approval gates.
 private struct Notes: View {
     let notes: [ProgressReport.Note]
+    static let titles = ["sirada": "Next", "bekleyen": "Asked when its turn comes"]
     var body: some View {
-        let titles = ["sirada": "Next", "bekleyen": "Asked when its turn comes"]
+        let titles = Self.titles
         VStack(alignment: .leading, spacing: 10) {
             ForEach(notes.filter { titles[$0.topic] != nil }, id: \.topic) { note in
                 VStack(alignment: .leading, spacing: 3) {

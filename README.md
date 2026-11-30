@@ -100,13 +100,13 @@ offers to install it the first time the board opens, and to update a copy older 
 
 ## Release progress
 
-Every board has a progress screen (P, or the toolbar's chart button). It shows that board's own repository and
-nothing else: every card on the board, and a burn-up drawn from the trunk's history (each day's last first-parent
-commit).
+Every board has a progress screen (P, or the toolbar's chart button; on the iPhone, the chart button on the board).
+It shows that board's own repository and nothing else: every card on the board, and a burn-up drawn from the trunk's
+history (each day's last first-parent commit).
 
 A repository can add a `PROGRESS.json` beside its `KANBAN.md`. It names a release (the `grup` values of its cards),
 the boards it spans, the road to it, what comes next, and the repository's own pages. notchban counts the rest from
-the boards. The progress screen then shows the release, and the iPhone's Boards tab shows it too.
+the boards. The progress screen then shows the release, on the Mac and on the iPhone.
 
 ```json
 {
