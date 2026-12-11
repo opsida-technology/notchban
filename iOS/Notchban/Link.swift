@@ -454,7 +454,7 @@ final class Link: NSObject, ObservableObject {
             pairing = nil
             pairingError = unreached
                 ? "Couldn't reach your Mac over Tailscale. Check that Tailscale is on on both and that the Mac's board menu › Reach the iPhone over Tailscale is on, then copy a new link."
-                : "Your Mac didn't accept that code. Show a new one on the Mac and scan it again."
+                : "Your Mac didn't accept that code. Scan it again, or show a new one on the Mac."
         }
         // the Mac may have only blinked: try again shortly, while it is still found
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reconnect() }
@@ -501,7 +501,8 @@ final class Link: NSObject, ObservableObject {
             }
             return
         }
-        guard let message = try? WireMessage.decode(data) else { return }
+        // not sealed: whoever is on the other end has proved nothing yet
+        guard let message = try? WireMessage.decode(data, limit: Wire.handshakeLimit) else { return }
         switch message {
         case let .challenge(nonce, macKey, proof):
             // The Mac proves the token over its one-time key; the phone answers over both keys, and the two agree a

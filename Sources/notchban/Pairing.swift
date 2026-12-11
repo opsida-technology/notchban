@@ -83,8 +83,8 @@ final class Pairing: NSObject, ObservableObject {
     private var recheck: Timer?
     /// Tokens read from the Keychain, read when a phone first knocks.
     private var tokens: [String: Data] = [:]
-    /// Proofs already used, so an overheard invitation cannot be replayed.
-    private var spent: [Data: Date] = [:]
+    /// Proofs already used, and the open code (see `Admission`).
+    private var door = Admission()
     private var expiry: DispatchWorkItem?
     private var window: NSWindow?
     private var watch: AnyCancellable?
@@ -136,7 +136,9 @@ final class Pairing: NSObject, ObservableObject {
 
     /// A fresh QR code, good once, for two minutes.
     func open() {
-        offer = PairingOffer(mac: macID, token: Wire.newToken(), remote: address)
+        let offer = PairingOffer(mac: macID, token: Wire.newToken(), remote: address)
+        self.offer = offer
+        door.open(offer.token)
         status = "Waiting for your iPhone…"
         advertise()
         expiry?.cancel()
@@ -152,6 +154,7 @@ final class Pairing: NSObject, ObservableObject {
 
     func close(_ message: String = "") {
         offer = nil
+        door.close()
         expiry?.cancel()
         status = message
         advertise()
@@ -197,25 +200,13 @@ final class Pairing: NSObject, ObservableObject {
         answer(true, session)
     }
 
-    /// Checks a fresh proof, spent once: a paired phone's token (the answer is empty), or the open pairing code's (the
-    /// answer is that token, now used up). Nil turns the phone away.
+    /// Checks a fresh proof, once (see `Admission`): a paired phone's token (the answer is empty), or the open pairing
+    /// code's (the answer is that token; the handshake uses it up). Nil turns the phone away.
     private func admit(_ invitation: Invitation) -> Data? {
-        let now = Date()
-        spent = spent.filter { now.timeIntervalSince($0.value) < TimeInterval(Wire.skew * 2) }
-        guard let proof = invitation.proof, spent[proof] == nil else { return nil }
-        if phones[invitation.device] != nil {
-            guard let token = token(for: invitation.device), Wire.verify(invitation, token: token, now: now) else { return nil }
-            spent[proof] = now
-            return Data()
-        } else if let offer, Wire.verify(invitation, token: offer.token, now: now) {
-            // only a phone that read the code (scanned, or its link pasted) can sign with its token
-            spent[proof] = now
-            self.offer = nil  // good once
-            expiry?.cancel()
-            status = "Connecting to \(invitation.name)…"
-            return offer.token
-        }
-        return nil
+        let known = phones[invitation.device] != nil
+        guard let answer = door.admit(invitation, known: known, paired: known ? token(for: invitation.device) : nil) else { return nil }
+        if !known { status = "Connecting to \(invitation.name)…" }
+        return answer
     }
 
     /// The token this link must prove: the QR code's while pairing, else the paired phone's.
@@ -266,21 +257,26 @@ final class Pairing: NSObject, ObservableObject {
     private func closed(_ key: AnyHashable) {
         guard let link = links.removeValue(forKey: key) else { return }
         if !links.values.contains(where: { $0.device == link.device && $0.ready }) { connected.remove(link.device) }
-        if link.pairing != nil && !link.ready { status = "The iPhone didn't connect. Show a new code to try again." }
+        if link.pairing != nil && !link.ready {
+            status = offer != nil ? "The iPhone didn't connect. The code still works: try again."
+                                  : "The iPhone didn't connect. Show a new code to try again."
+        }
     }
 
     /// The link checks out: it gets snapshots and may send commands, all sealed in `channel`.
     private func open(_ key: AnyHashable, _ channel: Channel) {
         guard var link = links[key] else { return }
-        if link.pairing != nil {
+        if let code = link.pairing {
+            // the first handshake that finishes with the code uses it up; a code that ran out meanwhile pairs no one
+            guard door.use(code) else { return drop(key) }
             let token = channel.paired  // not the code's token: that one may have travelled as a pasted link
             if let failure = PhoneKeychain.save(token, for: link.device) {
-                status = "Couldn't keep the pairing in the Keychain (\(failure)). Show a new code to try again."
+                close("Couldn't keep the pairing in the Keychain (\(failure)). Show a new code to try again.")
                 return drop(key)
             }
             tokens[link.device] = token
             phones[link.device] = link.name
-            status = "Paired with \(link.name)."
+            close("Paired with \(link.name).")
         }
         link.channel = channel
         link.nonce = nil
@@ -303,7 +299,7 @@ final class Pairing: NSObject, ObservableObject {
     private func handle(_ data: Data, from key: AnyHashable) {
         guard var link = links[key] else { return }
         guard var channel = link.channel else {
-            guard case let .answer(phoneKey, proof)? = try? WireMessage.decode(data), let nonce = link.nonce,
+            guard case let .answer(phoneKey, proof)? = try? WireMessage.decode(data, limit: Wire.handshakeLimit), let nonce = link.nonce,
                   let own = link.ephemeral, let token = secret(link) else { return drop(key) }
             let macKey = own.publicKey.rawRepresentation
             guard Wire.verify(sessionProof: proof, token: token, role: "phone", device: link.device, nonce: nonce, keys: macKey + phoneKey),
@@ -441,7 +437,7 @@ final class Pairing: NSObject, ObservableObject {
         challenge(id)
     }
 
-    /// This Mac's Tailscale IPv4 address (100.64.0.0/10, on a utun interface), if Tailscale is up.
+    /// This Mac's Tailscale IPv4 address, if Tailscale is up (see `Wire.tailscaleAddress`).
     static func tailscaleAddress() -> String? {
         #if DEBUG
         // NOTCHBAN_LISTEN=127.0.0.1: a simulator on this Mac cannot reach the Mac's own Tailscale address
@@ -450,13 +446,19 @@ final class Pairing: NSObject, ObservableObject {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0, let first = list else { return nil }
         defer { freeifaddrs(list) }
+        var addresses: [(interface: String, bytes: [UInt8])] = []
         for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
-            guard let sa = entry.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET),
-                  String(cString: entry.pointee.ifa_name).hasPrefix("utun") else { continue }
-            let bytes = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) } }
-            if bytes[0] == 100, (64...127).contains(bytes[1]) { return bytes.map(String.init).joined(separator: ".") }
+            guard let sa = entry.pointee.ifa_addr else { continue }
+            let name = String(cString: entry.pointee.ifa_name)
+            switch Int32(sa.pointee.sa_family) {
+            case AF_INET:
+                addresses.append((name, sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) } }))
+            case AF_INET6:
+                addresses.append((name, sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) } }))
+            default: continue
+            }
         }
-        return nil
+        return Wire.tailscaleAddress(addresses)
     }
 
     /// What the owner reads on the phone when a command could not be applied.

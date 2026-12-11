@@ -1,3 +1,4 @@
+import Compression
 import CryptoKit
 import Foundation
 
@@ -26,8 +27,18 @@ public enum WireMessage: Codable, Equatable, Sendable {
         try (JSONEncoder().encode(self) as NSData).compressed(using: .lzfse) as Data
     }
 
-    public static func decode(_ data: Data) throws -> WireMessage {
-        try JSONDecoder().decode(WireMessage.self, from: (data as NSData).decompressed(using: .lzfse) as Data)
+    /// `limit` caps the decompressed size: `Wire.handshakeLimit` for what arrives before the other end proved
+    /// anything, so a small message cannot unpack into a large one.
+    public static func decode(_ data: Data, limit: Int = Wire.messageLimit) throws -> WireMessage {
+        var out = Data()
+        let filter = try OutputFilter(.decompress, using: .lzfse) { chunk in
+            guard let chunk else { return }
+            out.append(chunk)
+            if out.count > limit { throw Frames.TooBig() }
+        }
+        try filter.write(data)
+        try filter.finalize()
+        return try JSONDecoder().decode(WireMessage.self, from: out)
     }
 }
 
@@ -95,6 +106,23 @@ public enum Wire {
     public static let port: UInt16 = 47_621
     /// How far a paired invitation's clock may be from the Mac's.
     public static let skew = 120
+    /// The most a sealed message may unpack to (every board the Mac shows).
+    public static let messageLimit = 64 << 20
+    /// The most `challenge` or `answer` may unpack to: they come before the other end proved anything, and are a few
+    /// hundred bytes.
+    public static let handshakeLimit = 16 << 10
+
+    /// The Tailscale IPv4 address among a Mac's interface addresses (4 or 16 bytes each): a 100.64.0.0/10 address on a
+    /// utun interface that also holds one in Tailscale's own IPv6 range, fd7a:115c:a1e0::/48. Another VPN that uses
+    /// the shared 100.64/10 range does not count.
+    public static func tailscaleAddress(_ addresses: [(interface: String, bytes: [UInt8])]) -> String? {
+        let tailscale = Set(addresses.filter { $0.bytes.count == 16 && $0.bytes.starts(with: [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0]) }
+            .map(\.interface))
+        return addresses.first {
+            $0.interface.hasPrefix("utun") && tailscale.contains($0.interface) && $0.bytes.count == 4
+                && $0.bytes[0] == 100 && (64...127).contains($0.bytes[1])
+        }.map { $0.bytes.map(String.init).joined(separator: ".") }
+    }
 
     public static func proof(token: Data, device: String, time: Int) -> Data {
         Data(HMAC<SHA256>.authenticationCode(for: Data("notchban-invite|\(device)|\(time)".utf8), using: SymmetricKey(data: token)))
@@ -128,6 +156,40 @@ public enum Wire {
     /// A fresh 32-byte pairing token.
     public static func newToken() -> Data {
         SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+    }
+}
+
+/// The Mac's door for phones: which invitation proofs were used, and the open pairing code. An invitation proves the
+/// token only over the device id and the time, so anyone who overhears one can pass it on within `Wire.skew`. Each
+/// proof therefore gets in once, and the code is used up only by the handshake that finishes with it, which needs the
+/// token itself: a nearby device that relays a phone's invitation gets a link that goes nowhere, and the code stays
+/// open for the phone.
+public struct Admission: Sendable {
+    public private(set) var code: Data?
+    private var spent: [Data: Date] = [:]
+
+    public init() {}
+
+    public mutating func open(_ token: Data) { code = token }
+    public mutating func close() { code = nil }
+
+    /// `paired` is the device's token when the Mac knows the phone (nil when that token is missing): such a phone
+    /// gets in with its own token only. Returns an empty token for a paired phone, the code's for a pairing phone,
+    /// nil to turn it away.
+    public mutating func admit(_ invitation: Invitation, known: Bool, paired: Data?, now: Date = Date()) -> Data? {
+        spent = spent.filter { now.timeIntervalSince($0.value) < TimeInterval(Wire.skew * 2) }
+        guard let proof = invitation.proof, spent[proof] == nil else { return nil }
+        let token = known ? paired : code
+        guard let token, Wire.verify(invitation, token: token, now: now) else { return nil }
+        spent[proof] = now
+        return known ? Data() : token
+    }
+
+    /// True once: for the first handshake that finished with the open code, which is then used up.
+    public mutating func use(_ token: Data) -> Bool {
+        guard let code, code == token else { return false }
+        self.code = nil
+        return true
     }
 }
 

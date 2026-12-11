@@ -201,4 +201,78 @@ final class WireTests: XCTestCase {
         let new = Invitation.paired(device: "d", name: "n", token: Data(repeating: 1, count: 32))
         XCTAssertEqual(board.readable(by: new.readable).cards.map(\.column), [.agentReview, .review])
     }
+    // MARK: pairing hardening (NB-27)
+
+    func testARelayedInvitationDoesNotUseUpThePairingCode() {
+        let code = Wire.newToken(), now = Date()
+        var door = Admission()
+        door.open(code)
+        let phone = Invitation.paired(device: "phone", name: "iPhone", token: code, at: now)
+        // a nearby device that overheard the invitation passes it on first: it gets in, but cannot finish the handshake
+        XCTAssertEqual(door.admit(phone, known: false, paired: nil, now: now), code)
+        XCTAssertNotNil(door.code, "admitting is not using: the code stays open")
+        XCTAssertNil(door.admit(phone, known: false, paired: nil, now: now), "the same proof gets in once")
+        // the phone tries again a second later with a fresh proof, finishes, and that uses the code up
+        let again = Invitation.paired(device: "phone", name: "iPhone", token: code, at: now + 1)
+        XCTAssertEqual(door.admit(again, known: false, paired: nil, now: now + 1), code)
+        XCTAssertTrue(door.use(code))
+        XCTAssertFalse(door.use(code), "good once")
+        XCTAssertNil(door.code)
+        let late = Invitation.paired(device: "phone", name: "iPhone", token: code, at: now + 2)
+        XCTAssertNil(door.admit(late, known: false, paired: nil, now: now + 2))
+    }
+
+    func testTheDoorTurnsAwayWrongStaleAndClosedProofs() {
+        let code = Wire.newToken(), now = Date()
+        var door = Admission()
+        let early = Invitation.paired(device: "phone", name: "iPhone", token: code, at: now)
+        XCTAssertNil(door.admit(early, known: false, paired: nil, now: now), "no code open")
+        door.open(code)
+        XCTAssertNil(door.admit(Invitation.paired(device: "phone", name: "x", token: Wire.newToken(), at: now), known: false, paired: nil, now: now))
+        XCTAssertNil(door.admit(Invitation.paired(device: "phone", name: "x", token: code, at: now - 600), known: false, paired: nil, now: now))
+        XCTAssertNil(door.admit(Invitation(device: "phone", name: "x"), known: false, paired: nil, now: now), "no proof")
+        XCTAssertFalse(door.use(Wire.newToken()), "another token uses nothing")
+        door.close()
+        XCTAssertNil(door.admit(Invitation.paired(device: "phone", name: "x", token: code, at: now + 1), known: false, paired: nil, now: now + 1))
+        XCTAssertFalse(door.use(code), "a code that ran out pairs no one")
+    }
+
+    func testAPairedPhoneGetsInWithItsOwnTokenOnly() {
+        let own = Wire.newToken(), code = Wire.newToken(), now = Date()
+        var door = Admission()
+        door.open(code)
+        XCTAssertEqual(door.admit(Invitation.paired(device: "p", name: "x", token: own, at: now), known: true, paired: own, now: now), Data())
+        XCTAssertNil(door.admit(Invitation.paired(device: "p", name: "x", token: code, at: now + 1), known: true, paired: own, now: now + 1),
+                     "a known phone does not fall through to the code")
+        XCTAssertNil(door.admit(Invitation.paired(device: "p", name: "x", token: own, at: now + 2), known: true, paired: nil, now: now + 2),
+                     "its token is missing: turned away")
+        XCTAssertNotNil(door.code)
+    }
+
+    func testAHandshakeMessageCannotUnpackLarge() throws {
+        let key = Data(repeating: 7, count: 32)
+        let challenge = WireMessage.challenge(nonce: Wire.newNonce(), key: key, proof: key)
+        XCTAssertEqual(try WireMessage.decode(challenge.encoded(), limit: Wire.handshakeLimit), challenge)
+        // a few kilobytes that unpack to megabytes
+        let bomb = WireMessage.result(id: UUID(), added: nil, error: String(repeating: "a", count: 4 << 20))
+        let packed = try bomb.encoded()
+        XCTAssertLessThan(packed.count, Wire.handshakeLimit)
+        XCTAssertThrowsError(try WireMessage.decode(packed, limit: Wire.handshakeLimit))
+        XCTAssertEqual(try WireMessage.decode(packed), bomb, "a sealed message may be large")
+        XCTAssertThrowsError(try WireMessage.decode(Data("not lzfse".utf8)))
+    }
+
+    func testOnlyTailscalesOwnInterfaceCounts() {
+        let v4: [UInt8] = [100, 101, 7, 9], other: [UInt8] = [100, 64, 0, 2]
+        let v6: [UInt8] = [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0] + Array(repeating: 1, count: 10)
+        let otherV6: [UInt8] = [0xfd, 0x00] + Array(repeating: 1, count: 14)
+        XCTAssertEqual(Wire.tailscaleAddress([("utun3", v4), ("utun3", v6)]), "100.101.7.9")
+        XCTAssertEqual(Wire.tailscaleAddress([("utun1", other), ("utun1", otherV6), ("utun4", v6), ("utun4", v4)]), "100.101.7.9",
+                       "another VPN in 100.64/10 is passed over")
+        XCTAssertNil(Wire.tailscaleAddress([("utun1", other)]), "100.64/10 alone is not Tailscale")
+        XCTAssertNil(Wire.tailscaleAddress([("utun1", other), ("utun2", v6)]), "the IPv6 address must be on the same interface")
+        XCTAssertNil(Wire.tailscaleAddress([("en0", v4), ("en0", v6)]))
+        XCTAssertNil(Wire.tailscaleAddress([("utun3", [100, 128, 0, 1]), ("utun3", v6)]), "outside 100.64/10")
+        XCTAssertNil(Wire.tailscaleAddress([]))
+    }
 }
