@@ -28,6 +28,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var pillHeight: CGFloat { notch.height }
     private var tabWatch: Any?
     private var hotKey: EventHotKeyRef?
+    private var menuBar: MenuBar?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -67,6 +68,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return event
         }
         registerHotKey()
+        menuBar = MenuBar(app: self)
         // a display plugged in, unplugged or rearranged: measure the notch again and put the pill back on it
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {

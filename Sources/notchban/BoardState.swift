@@ -113,7 +113,7 @@ final class BoardState: ObservableObject {
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let code = event.keyCode
         if cmd, key == "k" { palette.toggle(); return true }
-        if cmd, key == "q" { NSApp.terminate(nil); return true }  // no Dock icon and no menu bar: the board is the only way out
+        if cmd, key == "q" { NSApp.terminate(nil); return true }  // no Dock icon and no app menu: the board and the menu bar item are the ways out
         if code == 53 { return escape(textFocused) }
         if palette {
             guard code == 125 || code == 126, paletteCount > 0 else { return false }
