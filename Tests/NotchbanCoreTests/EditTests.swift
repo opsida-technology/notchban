@@ -58,6 +58,16 @@ final class EditTests: XCTestCase {
         }
     }
 
+    func testABoardSavedWithWindowsLineEndingsIsEditedAndKeepsThem() throws {
+        let crlf = board.replacingOccurrences(of: "\n", with: "\r\n")
+        let (text, _) = try BoardEditor.apply(.review(board: "/r/KANBAN.md", card: "AB-09", verdict: .done, note: ""), to: crlf, by: "Ada", today: "2026-11-24")
+        XCTAssertEqual(BoardParser.parse(text, path: "/r/KANBAN.md")?.card("AB-09")?.column, .done)
+        XCTAssertFalse(text.replacingOccurrences(of: "\r\n", with: "").contains("\n"), "every line ends with CRLF")
+        XCTAssertFalse(text.contains("\r\r"))
+        let (lf, _) = try BoardEditor.apply(.review(board: "/r/KANBAN.md", card: "AB-09", verdict: .done, note: ""), to: board, by: "Ada", today: "2026-11-24")
+        XCTAssertEqual(text, lf.replacingOccurrences(of: "\n", with: "\r\n"), "the same edit as on an LF board")
+    }
+
     func testReviewVerdictsMoveTheCardAndSignIt() throws {
         let (changes, text) = try run(.review(board: "/r/KANBAN.md", card: "AB-09", verdict: .changes, note: "use the new icon"))
         let card = try XCTUnwrap(changes.card("AB-09"))

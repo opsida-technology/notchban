@@ -44,6 +44,13 @@ public enum BoardEditor {
     /// The new text, and the id of the card it added (for `.add`). `person` signs review and note lines; `today` is
     /// YYYY-MM-DD in the owner's time zone. A command about a card that moved meanwhile fails rather than guess.
     public static func apply(_ command: BoardCommand, to text: String, by person: String, today: String) throws -> (text: String, added: String?) {
+        // a board saved with Windows line endings is edited like the parser reads it, and keeps its own endings
+        guard text.contains("\r\n") else { return try applyLF(command, to: text, by: person, today: today) }
+        let result = try applyLF(command, to: text.replacingOccurrences(of: "\r\n", with: "\n"), by: person, today: today)
+        return (result.text.replacingOccurrences(of: "\n", with: "\r\n"), result.added)
+    }
+
+    private static func applyLF(_ command: BoardCommand, to text: String, by person: String, today: String) throws -> (text: String, added: String?) {
         guard text.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespaces) == "# Kanban" else { throw Failure.notABoard }
         var lines = text.components(separatedBy: "\n")
         switch command {
